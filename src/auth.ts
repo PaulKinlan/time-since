@@ -1,32 +1,20 @@
-import { type SessionData, verifyCsrfToken } from "./session.ts";
-
-export type Signed = "In" | "Out";
-
-export type UserSession = {
-  signed: Signed;
-  email?: string;
-};
-
-/** Derives per-request user session view from verified cookie session state. */
-export function getUserSession(session?: SessionData): UserSession {
-  if (session?.email) {
-    return { signed: "In", email: session.email };
-  }
-  return { signed: "Out" };
-}
+import { verifyCsrfToken } from "./session";
 
 export type ParsedAuthForm =
   | { ok: true; email: string; password: string }
-  | { ok: false; status: number; error: string; email?: string };
+  | { ok: false; status: 400 | 403; error: string; email?: string };
 
-/** Parses and validates CSRF + credentials from an auth POST request. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_PASSWORD_LENGTH = 1024;
+
+/** Parses and validates CSRF + credentials from an auth POST form body. */
 export async function parseAuthForm(
-  req: Request,
+  form: FormData,
   expectedCsrfToken: string,
   minPasswordLength: number,
 ): Promise<ParsedAuthForm> {
-  const form = await req.formData();
-  if (!verifyCsrfToken(expectedCsrfToken, form.get("csrfToken"))) {
+  if (!(await verifyCsrfToken(expectedCsrfToken, form.get("csrfToken")))) {
     return {
       ok: false,
       status: 403,
@@ -39,12 +27,12 @@ export async function parseAuthForm(
   const email = typeof rawEmail === "string" ? rawEmail.trim() : "";
   const password = typeof rawPassword === "string" ? rawPassword : "";
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!email || email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
     return {
       ok: false,
       status: 400,
       error: "Please enter a valid email address.",
-      email,
+      email: email.slice(0, MAX_EMAIL_LENGTH),
     };
   }
 
@@ -55,6 +43,15 @@ export async function parseAuthForm(
       error: minPasswordLength > 1
         ? `Password must be at least ${minPasswordLength} characters.`
         : "Password is required.",
+      email,
+    };
+  }
+
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Password is too long.",
       email,
     };
   }

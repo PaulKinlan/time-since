@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "time-since",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  // Vite builds Tailwind CSS + the progressive-enhancement script (plus
+  // ./public) into ./dist before `wrangler dev` / `wrangler deploy`.
+  "build": {
+    "command": "npm run build"
+  },
+  // Static files are served directly from the asset layer; everything else
+  // (SSR pages, sessions, auth) is handled by the Hono Worker.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
+  // Secrets (never committed; set with `npx wrangler secret put <NAME>`,
+  // or locally via .dev.vars — see .dev.vars.example):
+  //   SESSION_SECRET  (required in production, >= 16 chars)
+  //   SUPABASE_URL    (optional)
+  //   SUPABASE_KEY    (optional)
+}
