@@ -1,0 +1,33 @@
+{
+  "name": "time-since",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Time Since: Cloudflare Worker + Hono app with HMAC-signed HttpOnly cookie sessions, CSRF protection, and optional Supabase auth.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p client",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build && wrangler deploy --dry-run",
+    "pretest": "vite build"
+  },
+  "dependencies": {
+    "@supabase/auth-js": "^2.70.0",
+    "hono": "^4.8.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "~0.19.1",
+    "@tailwindcss/vite": "4.3.4",
+    "tailwindcss": "4.3.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.7",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.158.0"
+  }
+}
