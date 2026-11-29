@@ -22,12 +22,12 @@
     "hono": "^4.8.3"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "~0.19.1",
+    "@cloudflare/vitest-pool-workers": "~0.23.0",
     "@tailwindcss/vite": "4.3.4",
     "tailwindcss": "4.3.4",
     "typescript": "^5.9.3",
     "vite": "^7.3.7",
     "vitest": "^4.1.12",
-    "wrangler": "^4.158.0"
+    "wrangler": "^4.168.0"
   }
 }
