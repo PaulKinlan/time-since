@@ -1,0 +1,6 @@
+# Fresh build output
+_fresh/
+
+# Local environment variables
+.env
+.env.local

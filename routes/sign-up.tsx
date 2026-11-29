@@ -1,63 +1,130 @@
 import { Head } from "$fresh/runtime.ts";
-import { Handlers } from "$fresh/server.ts";
+import type { Handlers, PageProps } from "$fresh/server.ts";
+import Header from "components/Header.tsx";
+import AuthForm from "islands/AuthForm.tsx";
+import { parseAuthForm } from "lib/auth.ts";
+import type { AppState } from "lib/props.ts";
+import { getAuthClient, isAuthConfigured } from "lib/supabase.ts";
 
-import AuthForm from "../islands/AuthForm.tsx";
-import { supabase } from "lib/supabase.ts";
+interface SignUpData {
+  csrfToken: string;
+  configured: boolean;
+  userEmail?: string;
+  error?: string;
+  notice?: string;
+  email?: string;
+}
 
-import { signed } from "lib/auth.ts";
-
-export const handler: Handlers = {
-  async GET(req, ctx) {
-    return await ctx.render();
+export const handler: Handlers<SignUpData, AppState> = {
+  GET(_req, ctx) {
+    return ctx.render({
+      csrfToken: ctx.state.session.csrfToken,
+      configured: isAuthConfigured(),
+      userEmail: ctx.state.session.email,
+    });
   },
   async POST(req, ctx) {
-    const form = await req.formData();
-    const email = form.get("email");
-    const password = form.get("password");
+    const parsed = await parseAuthForm(req, ctx.state.session.csrfToken, 6);
+    if (!parsed.ok) {
+      return ctx.render(
+        {
+          csrfToken: ctx.state.session.csrfToken,
+          configured: isAuthConfigured(),
+          userEmail: ctx.state.session.email,
+          error: parsed.error,
+          email: parsed.email,
+        },
+        { status: parsed.status },
+      );
+    }
 
-    const { data: { user, session }, error } = await supabase.auth.signUp({
-      email: String(email),
-      password: String(password),
+    const client = getAuthClient();
+    if (!client) {
+      return ctx.render(
+        {
+          csrfToken: ctx.state.session.csrfToken,
+          configured: false,
+          userEmail: ctx.state.session.email,
+          error: "Authentication service is not configured.",
+          email: parsed.email,
+        },
+        { status: 503 },
+      );
+    }
+
+    const { data: { user, session }, error } = await client.auth.signUp({
+      email: parsed.email,
+      password: parsed.password,
     });
 
     if (error != null) {
-      // TODO: Add some actual error handling.
-      console.error(error);
-      return new Response(null, { status: 500 });
+      return ctx.render(
+        {
+          csrfToken: ctx.state.session.csrfToken,
+          configured: true,
+          userEmail: ctx.state.session.email,
+          error: error.message,
+          email: parsed.email,
+        },
+        { status: 400 },
+      );
     }
 
-    if (user && !session) {
-      // TODO: A user has been created but not yet confirmed their e-mail address.
-      // We could add a flag for the frontend to remind the user.
-      signed.value = { email: user?.email, signed: "In" };
-      ctx.state.session.set("email", user.email);
+    // Only establish an authenticated cookie when Supabase grants an active session.
+    if (session && user?.email) {
+      ctx.state.setSessionEmail(user.email);
+      return new Response(null, {
+        status: 303,
+        headers: { location: "/" },
+      });
     }
 
-    const exists = await supabase.auth.getUser(String(user));
-    if (exists?.data.user) {
-      // TODO: Handle user already existing.
-    }
-
-    const headers = new Headers();
-    headers.set("location", "/");
-
-    return new Response(null, {
-      status: 303,
-      headers,
+    return ctx.render({
+      csrfToken: ctx.state.session.csrfToken,
+      configured: true,
+      userEmail: ctx.state.session.email,
+      notice:
+        "Account created. Please check your email to confirm your address before signing in.",
+      email: parsed.email,
     });
   },
 };
 
-export default function Home() {
+export default function SignUp({ data }: PageProps<SignUpData>) {
   return (
     <>
       <Head>
-        <title>Sign Up</title>
+        <title>Sign Up — Time Since</title>
       </Head>
-      <div class="p-4 mx-auto max-w-screen-md">
-        <AuthForm mode="Up" />
-        <p>If you already have an account, <a href="/sign-in">Sign in</a>.</p>
-      </div>
+      <Header
+        active="/sign-up"
+        userEmail={data.userEmail}
+        csrfToken={data.csrfToken}
+      />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        class="p-6 mx-auto max-w-screen-md"
+      >
+        <AuthForm
+          mode="Up"
+          csrfToken={data.csrfToken}
+          configured={data.configured}
+          error={data.error}
+          notice={data.notice}
+          email={data.email}
+        />
+        <p class="mt-4 text-center text-sm text-gray-700">
+          If you already have an account,{" "}
+          <a
+            href="/sign-in"
+            class="text-blue-700 underline hover:text-blue-900"
+          >
+            Sign in
+          </a>
+          .
+        </p>
+      </main>
     </>
   );
 }

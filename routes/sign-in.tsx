@@ -1,59 +1,116 @@
 import { Head } from "$fresh/runtime.ts";
-import { Handlers } from "$fresh/server.ts";
+import type { Handlers, PageProps } from "$fresh/server.ts";
+import Header from "components/Header.tsx";
+import AuthForm from "islands/AuthForm.tsx";
+import { parseAuthForm } from "lib/auth.ts";
+import type { AppState } from "lib/props.ts";
+import { getAuthClient, isAuthConfigured } from "lib/supabase.ts";
 
-import AuthForm from "../islands/AuthForm.tsx";
-import { supabase } from "lib/supabase.ts";
-import { signed } from "lib/auth.ts";
-
-export type Data = {
-  isAllowed: boolean;
-};
-
-export const handler: Handlers = {
-  GET(req, ctx) {
-    return ctx.render();
-  },
-  async POST(req, ctx) {
-    const form = await req.formData();
-    const email = form.get("email");
-    const password = form.get("password");
-
-    const { data: { user, session }, error } = await supabase.auth.signInWithPassword({
-      email: String(email),
-      password: String(password),
-    });
-
-    if (error != null) {
-      console.error(error);
-      // We have an error
-      // It might be that they are not yet confirmed
-    }
-    else {
-      signed.value = { email: user?.email, signed: "In" };
-      ctx.state.session.set("email", user.email);
-    }
-
-    const headers = new Headers();
-    headers.set("location", "/"); 
-    return new Response(null, {
-      status: 303, // See Other
-      headers,
-    });
-  }
+export interface AuthPageData {
+  csrfToken: string;
+  configured: boolean;
+  userEmail?: string;
+  error?: string;
+  email?: string;
 }
 
-export default function Home() {
-  // Get the connection string from the environment variable "DATABASE_URL"
+export const handler: Handlers<AuthPageData, AppState> = {
+  GET(_req, ctx) {
+    return ctx.render({
+      csrfToken: ctx.state.session.csrfToken,
+      configured: isAuthConfigured(),
+      userEmail: ctx.state.session.email,
+    });
+  },
+  async POST(req, ctx) {
+    const parsed = await parseAuthForm(req, ctx.state.session.csrfToken, 1);
+    if (!parsed.ok) {
+      return ctx.render(
+        {
+          csrfToken: ctx.state.session.csrfToken,
+          configured: isAuthConfigured(),
+          userEmail: ctx.state.session.email,
+          error: parsed.error,
+          email: parsed.email,
+        },
+        { status: parsed.status },
+      );
+    }
 
+    const client = getAuthClient();
+    if (!client) {
+      return ctx.render(
+        {
+          csrfToken: ctx.state.session.csrfToken,
+          configured: false,
+          userEmail: ctx.state.session.email,
+          error: "Authentication service is not configured.",
+          email: parsed.email,
+        },
+        { status: 503 },
+      );
+    }
+
+    const { data: { user }, error } = await client.auth.signInWithPassword({
+      email: parsed.email,
+      password: parsed.password,
+    });
+
+    if (error != null || !user?.email) {
+      return ctx.render(
+        {
+          csrfToken: ctx.state.session.csrfToken,
+          configured: true,
+          userEmail: ctx.state.session.email,
+          error: error?.message ?? "Invalid email or password.",
+          email: parsed.email,
+        },
+        { status: 401 },
+      );
+    }
+
+    ctx.state.setSessionEmail(user.email);
+    return new Response(null, {
+      status: 303,
+      headers: { location: "/" },
+    });
+  },
+};
+
+export default function SignIn({ data }: PageProps<AuthPageData>) {
   return (
     <>
       <Head>
-        <title>Sign In</title>
+        <title>Sign In — Time Since</title>
       </Head>
-      <div class="p-4 mx-auto max-w-screen-md">
-        <AuthForm mode="In" />
-        <p>If you don't have an account, <a href="/sign-up">Sign up</a>.</p>
-      </div>
+      <Header
+        active="/sign-in"
+        userEmail={data.userEmail}
+        csrfToken={data.csrfToken}
+      />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        class="p-6 mx-auto max-w-screen-md"
+      >
+        <AuthForm
+          mode="In"
+          csrfToken={data.csrfToken}
+          configured={data.configured}
+          error={data.error}
+          email={data.email}
+        />
+        <p class="mt-4 text-center text-sm text-gray-700">
+          If you don&apos;t have an account,{" "}
+          <a
+            href="/sign-up"
+            class="text-blue-700 underline hover:text-blue-900"
+          >
+            Sign up
+          </a>
+          .
+        </p>
+      </main>
     </>
   );
 }
