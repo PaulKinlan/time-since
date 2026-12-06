@@ -18,7 +18,7 @@
     "pretest": "vite build"
   },
   "dependencies": {
-    "@supabase/auth-js": "^2.70.0",
+    "@supabase/auth-js": "^2.120.0",
     "hono": "^4.8.3"
   },
   "devDependencies": {
